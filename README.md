@@ -53,9 +53,21 @@ npm ci
 npm --prefix functions ci
 npm --prefix functions test
 npm run test:rules
+python3 -B -m unittest discover -s tool/ai_dry_run -p 'test_*.py'
 ```
 
-上述 npm ci 依 package-lock.json 安裝依賴。規則測試另需已安裝的 Firebase CLI 與 Java 21 以上、相容的 Firestore emulator；缺少 emulator 時 CLI 可能下載，執行前確認環境。測試指定 demo-healthpal-priority1，只使用本機模擬器；Flutter 測試使用假資料。GitHub 的 Ubuntu CI 執行 Flutter 分析／測試、backend 與 Firestore rules 驗證，不產生 APK、不驗證 iOS 原生建置。
+上述 npm ci 依 package-lock.json 安裝依賴。規則測試另需已安裝的 Firebase CLI 與 Java 21 以上、相容的 Firestore emulator；缺少 emulator 時 CLI 可能下載，執行前確認環境。測試指定 demo-healthpal-priority1，只使用本機模擬器；Flutter 測試使用假資料。
+
+### GitHub Actions 持續整合
+
+[Validate HealthPal](.github/workflows/validate.yml) 在 push 與 pull request 時分別執行兩項工作。
+
+| 工作 | 驗證範圍 |
+| --- | --- |
+| `validate`（Ubuntu） | Flutter 靜態分析與測試、Python 離線工具、Node.js 閘道與 Firestore Emulator 權限規則測試。 |
+| `ios-build`（macOS 26） | 依鎖定檔安裝 Flutter 與 CocoaPods 相依套件，檢查 iOS 16 部署目標、Widget 的裝置與模擬器 SDK 型別，建置免簽署的 iPhone Debug App，確認 App 內含 Widget 執行檔。 |
+
+iOS 工作使用 CI 專用的 Firebase 示範設定，不安裝或啟動 App，也不發布建置產物。Widget 型別檢查不涵蓋完整 App 的模擬器建置。詳見 [iOS 建置與驗證範圍](docs/TECHNICAL_DETAILS.md#ios-build-ci)。
 
 真機待驗：通知權限與容量、App 關閉後跨日／跨週提醒、省電及時區變化、跨裝置離線同步、HealthKit、登入與 Widget 更新。請使用測試帳號與虛構資料。
 

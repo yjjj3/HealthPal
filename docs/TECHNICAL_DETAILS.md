@@ -26,6 +26,19 @@ Flutter 畫面、服務、模型及共用元件分層；部分畫面仍直接操
 
 mobile_scanner 6.0.2 鎖定 GoogleMLKit/BarcodeScanning 7，排除模擬器 i386／armv7／arm64。MLImage／MLKitCommon／MLKitVision 的 arm64 slice 為 device、x86_64 為 simulator；BarcodeScanning 是相依的靜態 fat library。沒有清除架構排除。iOS 26+ arm64 模擬器仍受限；device arm64 建置成功不能解除這項模擬器限制。
 
+## iOS Build CI
+
+[工作流程](../.github/workflows/validate.yml) 的 `ios-build` 與 Ubuntu 的 `validate` 可獨立執行。macOS 26 工作記錄 Xcode 與 CocoaPods 版本，使用 Flutter 3.41.9。若要調查遠端失敗，先比對該次工作日誌中的工具版本與本機版本。
+
+1. 在乾淨的 CI 工作目錄中，`python3 tool/bootstrap_ci.py --ios` 只在檔案不存在時建立 `lib/firebase_options.dart` 與 `ios/Runner/GoogleService-Info.plist`。兩者使用相同的示範 App ID。腳本要求 `CI=true`，預設模式仍供 Ubuntu 使用。
+2. `flutter pub get --enforce-lockfile` 與 `pod install --deployment`（在 ios 目錄）以既有鎖定檔安裝依賴。若鎖定檔與宣告不符，應在開發環境檢查差異。
+3. `python3 tool/check_ios_compatibility.py` 檢查 Runner 與 HealthWidgetExtension 的部署目標，並以兩套 SDK 對 Widget 執行 Swift 型別檢查。警告視為錯誤。
+4. `flutter build ios --debug --no-codesign --no-pub` 編譯裝置版，再檢查 Runner 與內嵌 HealthWidgetExtension 的執行檔。這項工作不需要發布憑證，不會安裝、啟動或上傳 App。
+
+完整模擬器建置仍受上列 ML Kit 限制。此工作不涵蓋正式 Firebase 連線、HealthKit 讀取、Widget 資料更新及通知送達。雲端執行結果以對應提交的 GitHub Actions 紀錄為準。
+
+2026-12-28 本機驗證以 `a4459aa` 的乾淨副本搭配新版 CI 設定產生器執行，未包含工作區其他未提交的 App 修改。Flutter 3.41.9 使用離線快取完成依賴安裝，CocoaPods 安裝 55 個相依套件，兩份鎖定檔均未變動。Xcode 26.6 通過 Widget 雙 SDK 型別檢查及免簽署裝置建置。Runner.app 內的 Firebase 專案為 `demo-healthpal`，主程式與內嵌 Widget 執行檔均為 arm64，最低版本皆為 iOS 16.0。
+
 ## 最短本機驗證
 
 Firebase 平台設定與開發環境前提見 [README](../README.md#ios-開發)。以下只編譯，不安裝／啟動 App：

@@ -33,3 +33,33 @@ jobs:
       - run: npm --prefix functions test
       - run: npm install -g firebase-tools@15.1.0
       - run: npm run test:rules
+
+  ios-build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+          cache: true
+      - name: Record native toolchain
+        run: |
+          xcodebuild -version
+          pod --version
+      - name: Prepare demo Firebase configuration
+        run: |
+          python3 tool/bootstrap_ci.py --ios
+          plutil -lint ios/Runner/GoogleService-Info.plist
+      - run: flutter pub get --enforce-lockfile
+      - name: Install locked CocoaPods dependencies
+        working-directory: ios
+        run: pod install --deployment
+      - name: Check iOS 16 deployment targets and Widget on both SDKs
+        run: python3 tool/check_ios_compatibility.py
+      - name: Build unsigned iOS device app and verify embedded Widget
+        run: |
+          flutter build ios --debug --no-codesign --no-pub
+          test -x build/ios/iphoneos/Runner.app/Runner
+          test -x build/ios/iphoneos/Runner.app/PlugIns/HealthWidgetExtension.appex/HealthWidgetExtension
