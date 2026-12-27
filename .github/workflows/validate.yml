@@ -37,6 +37,9 @@ jobs:
   ios-build:
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      CI_RUBY_VERSION: '3.4.2'
+      CI_JSON_VERSION: '2.9.1'
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -46,18 +49,38 @@ jobs:
           cache: true
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.3'
-      - name: Install CocoaPods version recorded in Podfile.lock
+          ruby-version: ${{ env.CI_RUBY_VERSION }}
+      - name: Install locked CocoaPods and pin JSON for every pod invocation
         run: |
           version=$(awk '/^COCOAPODS: / {print $2}' ios/Podfile.lock)
           test -n "$version"
-          gem install cocoapods --version "$version" --no-document --bindir "$RUNNER_TEMP/pod-bin"
+          gem install json --version "$CI_JSON_VERSION" --no-document
+          gem install cocoapods --version "$version" --no-document
+          # Flutter also invokes pod. Activate JSON before CocoaPods loads it.
+          mkdir -p "$RUNNER_TEMP/pod-bin"
+          cat > "$RUNNER_TEMP/pod-bin/pod" <<'RUBY'
+          #!/usr/bin/env ruby
+          abort "Unexpected Ruby #{RUBY_VERSION}" unless RUBY_VERSION == ENV.fetch("CI_RUBY_VERSION")
+          gem "json", ENV.fetch("CI_JSON_VERSION")
+          require "json"
+          gem "cocoapods", ENV.fetch("COCOAPODS_VERSION")
+          require "cocoapods"
+          require "xcodeproj"
+          abort "Unexpected JSON #{JSON::VERSION}" unless JSON::VERSION == ENV.fetch("CI_JSON_VERSION")
+          abort "Unexpected CocoaPods #{Pod::VERSION}" unless Pod::VERSION == ENV.fetch("COCOAPODS_VERSION")
+          if ARGV.first == "install"
+            warn "pod install: Ruby #{RUBY_VERSION}, JSON #{JSON::VERSION}, CocoaPods #{Pod::VERSION}, Xcodeproj #{Xcodeproj::VERSION}"
+          end
+          load Gem.bin_path("cocoapods", "pod", Pod::VERSION)
+          RUBY
+          chmod +x "$RUNNER_TEMP/pod-bin/pod"
           echo "$RUNNER_TEMP/pod-bin" >> "$GITHUB_PATH"
           echo "COCOAPODS_VERSION=$version" >> "$GITHUB_ENV"
       - name: Verify native toolchain
         run: |
           xcodebuild -version
-          which pod
+          ruby --version
+          test "$(command -v pod)" = "$RUNNER_TEMP/pod-bin/pod"
           pod --version
           test "$(pod --version)" = "$COCOAPODS_VERSION"
       - name: Prepare demo Firebase configuration
