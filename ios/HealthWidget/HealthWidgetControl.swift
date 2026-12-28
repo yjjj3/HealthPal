@@ -2,8 +2,6 @@
 //  HealthWidgetControl.swift
 //  HealthWidget
 //
-//  Created by 楊昀儒 on 2025/12/27.
-//
 
 import AppIntents
 import SwiftUI

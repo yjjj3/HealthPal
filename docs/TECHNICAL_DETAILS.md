@@ -1,5 +1,9 @@
 # HealthPal 技術細節
 
+[English README](../README.md#getting-started) · [繁體中文首頁](../README.zh-TW.md#安裝與執行)
+
+> 2026-12-28 更新。下方有日期的驗證矩陣記錄當次環境。最新結果見 [CI #27](https://github.com/yjjj3/HealthPal/actions/runs/52189828127) 與 [iPhone 實機驗證](../README.zh-TW.md#iphone-實機功能驗證)。
+
 ## 架構與一致性
 
 Flutter 畫面、服務、模型及共用元件分層；部分畫面仍直接操作 Firestore。Firebase 提供帳號、資料與檔案儲存，AIClient 共用 HTTP transport、JSON schema 驗證與 gateway。正式 AI 請求需 Firebase ID token，伺服器保存供應商金鑰；請求限額不等同費用上限。
@@ -28,6 +32,8 @@ mobile_scanner 6.0.2 鎖定 GoogleMLKit/BarcodeScanning 7，排除模擬器 i386
 
 ## iOS Build CI
 
+第 27 次執行使用 Ruby 3.4.2、JSON 2.9.1、CocoaPods 1.16.2、Xcodeproj 1.28.1 與 Xcode 26.6。工作流程在 CocoaPods 程序內檢查版本，保留嚴格安裝與鎖定檔檢查。[工程案例與執行紀錄](engineering.zh-TW.md#建置驗證紀錄)
+
 [工作流程](../.github/workflows/validate.yml) 的 `ios-build` 與 Ubuntu 的 `validate` 可獨立執行。macOS 26 工作記錄 Xcode 與 CocoaPods 版本，使用 Flutter 3.41.9。若要調查遠端失敗，先比對該次工作日誌中的工具版本與本機版本。
 
 1. 在乾淨的 CI 工作目錄中，`python3 tool/bootstrap_ci.py --ios` 只在檔案不存在時建立 `lib/firebase_options.dart` 與 `ios/Runner/GoogleService-Info.plist`。兩者使用相同的示範 App ID。腳本要求 `CI=true`，預設模式仍供 Ubuntu 使用。
@@ -41,17 +47,17 @@ mobile_scanner 6.0.2 鎖定 GoogleMLKit/BarcodeScanning 7，排除模擬器 i386
 
 ## 最短本機驗證
 
-Firebase 平台設定與開發環境前提見 [README](../README.md#ios-開發)。以下只編譯，不安裝／啟動 App：
+Firebase 設定與建置前提見 [English](../README.md#getting-started) 或 [繁體中文](../README.zh-TW.md#安裝與執行)。以下檢查裝置版，不會安裝或啟動 App。
 
 ```sh
 flutter pub get --enforce-lockfile
 (cd ios && COCOAPODS_DISABLE_STATS=true pod install --deployment)
-FLUTTER_SUPPRESS_ANALYTICS=true flutter --no-version-check build ios --debug --no-codesign --no-pub
-flutter --no-version-check build ios --simulator --debug --no-codesign --no-pub
 python3 tool/check_ios_compatibility.py
+FLUTTER_SUPPRESS_ANALYTICS=true flutter --no-version-check build ios --debug --no-codesign --no-pub
+git diff --exit-code -- ios/Podfile.lock pubspec.lock
 ```
 
-若要重現既有 iOS 18.2／x86_64 目的地建置，先以 `xcrun simctl list devices available` 查得並替換 `<SIMULATOR_ID>`：
+**選用模擬器**　目前鎖定的 ML Kit 相依套件限制 arm64 模擬器建置。若要重現既有 iOS 18.2／x86_64 目的地建置，先以 `xcrun simctl list devices available` 查得並替換 `<SIMULATOR_ID>`：
 
 ```sh
 xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -sdk iphonesimulator -destination 'platform=iOS Simulator,id=<SIMULATOR_ID>,arch=x86_64' "BUILD_DIR=$PWD/build/ios" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -104,16 +110,16 @@ firebase deploy --only functions:healthpal-ai --project YOUR_FIREBASE_PROJECT
 
 完整 `users/{uid}` 僅本人可讀；每位家人獨立、預設全關的欄位投影與記錄授權，撤回清除舊值，未知／缺值不推定同意。邀請及聊天不依賴對方私密 profile；舊關係缺投影顯示未分享。規則、資料格式與需新版客戶端的切換順序見 [家庭授權](FAMILY_PROFILE_SHARING.md)，正式環境尚未切換。移除／拒絕使用讀取前提交易，原關係與投影版本避免舊 retry 刪到重綁關係或覆蓋新撤回；取消等待不能收回已接受的伺服器提交。
 
-## 真機待驗
+## iPhone 實機驗證與待測情境
 
-整 App arm64 device **編譯**已驗證；簽署、安裝／啟動、iOS 16 實際執行與原生 XCTest 尚未驗證。使用測試帳號與虛構資料檢查：
+已確認實機安裝與啟動，並完成 [七項手動驗證](../README.zh-TW.md#iphone-實機功能驗證)，包含一次 OMRON 血壓計經原廠 App、Apple 健康與 HealthKit 匯入，以及關閉 App 或鎖定手機時的用藥提醒。這些紀錄未指定 iOS 16 實機，也未涵蓋原生 XCTest。以下進階情境仍需使用測試帳號與虛構資料確認。
 
 1. 通知拒絕／允許及容量提示；關閉 App 後跨日、隔日／每週與省電送達。
 2. 服用→取消→再服用、編輯療程及時區變更後的日誌與補排。
 3. 兩裝置離線操作後重連：庫存、最終狀態及資料不完整提示。
 4. 切換帳號時待完成的掃描、儲存、通知與 Widget 不沿用舊資料。
 5. 虛構處方確認、編輯／刪除、斷線重試：無重複或復活藥品。
-6. HealthKit、相機、登入及 App Groups 權限與 Widget 更新。
+6. 撤銷與重新授予 HealthKit、相機權限後的行為，以及 App Groups 的 Widget 更新。
 7. 每位家人逐項分享、撤回、移除／重綁與離線重連；登出失敗及通知清理失敗提示。
 
 ## AI 離線可驗證性（2026-10-12）
